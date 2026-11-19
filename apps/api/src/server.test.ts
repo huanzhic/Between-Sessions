@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import type { ApiError } from "@between-sessions/contracts";
 import { createApiServer } from "./server.js";
 import { ApiError } from "@between-sessions/contracts";
 
@@ -56,4 +55,36 @@ test("an oversized JSON body returns 413", async () => {
   const body = (await res.json()) as ApiError;
   assert.equal(res.status, 413);
   assert.equal(body.error.code, "too-large");
+});
+
+test("authentication routes reach the auth handler", async () => {
+  const res = await fetch(`${baseUrl}/auth/sign-in/email`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
+  });
+
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), {
+    error: "Auth unavailable in tests",
+  });
+});
+
+test("unknown write paths return 404 in ApiError shape", async () => {
+  const res = await fetch(`${baseUrl}/nope`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
+  });
+
+  assert.equal(res.status, 404);
+
+  const body = ApiError.parse(await res.json());
+
+  assert.equal(body.error.code, "not-found");
+  assert.equal(body.error.message, "The requested resource was not found.");
 });
