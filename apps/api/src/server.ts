@@ -53,7 +53,10 @@ if (draftRepository) {
 
   // Body-parsing errors (bad JSON, too large) carry a safe 4xx status with expose: true.
   // Their messages are not reused, so request content is never echoed back.
-  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+  const onError: ErrorRequestHandler = (err, _req, res, next) => {
+    if (res.headersSent) {
+        return next(err);
+    }
     const status = err?.expose && err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 413) return sendError(res, 413, "too-large", "The request is too large.");
     if (status !== 500)

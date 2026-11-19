@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { ApiError } from "@between-sessions/contracts";
 import { createApiServer } from "./server.js";
+import { ApiError } from "@between-sessions/contracts";
 
 const server = createApiServer((_req, res) => {
   res.status(503).json({ error: "Auth unavailable in tests" });
@@ -14,8 +15,10 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-after(() => {
-  server.close();
+after(async () => {
+  await new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  });
 });
 
 function postJson(body: string) {
