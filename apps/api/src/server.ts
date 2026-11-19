@@ -4,14 +4,22 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import { currentUser, noStore, requestId, requireUser } from "./auth/middleware.js";
 import { noSession, type SessionResolver } from "./auth/session.js";
 import { sendError } from "./http/errors.js";
+import { createDraftRoutes } from "./drafts/routes.js";
+import type { createDraftRepository } from "./drafts/repository.js";
 
 export type ApiServerOptions = {
   resolveSession?: SessionResolver;
+  draftRepository?: ReturnType<typeof createDraftRepository>;
+  allowedOrigins?: string[];
 };
 
 export function createApiServer(
   authHandler: RequestHandler,
-  { resolveSession = noSession }: ApiServerOptions = {},
+  {
+    resolveSession = noSession,
+    draftRepository,
+    allowedOrigins = [],
+  }: ApiServerOptions = {},
 ) {
   const app = express();
 
@@ -23,12 +31,21 @@ export function createApiServer(
   });
 
   app.all("/auth/*path", authHandler);
-
   app.use(express.json());
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+if (draftRepository) {
+    app.use(
+      createDraftRoutes(
+        draftRepository,
+        resolveSession,
+        allowedOrigins,
+      ),
+    );
+  }
 
   app.use((_req, res) => {
     sendError(res, 404, "not-found", "The requested resource was not found.");
@@ -43,6 +60,7 @@ export function createApiServer(
       return sendError(res, status, "bad-request", "The request could not be read. Please check it and try again.");
     sendError(res, 500, "internal", "Something went wrong. Please try again.");
   };
+
   app.use(onError);
 
   return createServer(app);
