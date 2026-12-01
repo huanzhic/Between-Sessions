@@ -46,13 +46,29 @@ export function currentUser(res: Response): SessionUser {
   return user;
 }
 
-// CSRF protection for cookie sessions: browser writes must come from the web app.
-// Requests without an Origin header (curl, server-to-server) carry no browser cookies by default.
+// CSRF protection for cookie sessions: writes with cookies require a trusted Origin.
+// Requests without an Origin header are allowed only for cookieless writes.
 export function sameOriginWrites(allowedOrigins: string[]): RequestHandler {
   return (req, res, next) => {
     const origin = req.headers.origin;
-    if (req.method === "GET" || req.method === "HEAD" || !origin || allowedOrigins.includes(origin))
+
+    if (req.method === "GET" || req.method === "HEAD") {
       return next();
-    sendError(res, 403, "bad-origin", "This request must come from the Between Sessions app.");
+    }
+
+    if (req.headers.cookie && !origin) {
+      return sendError(
+        res, 403, "bad-origin", "Origin is required.",
+      );
+    }
+
+    if (!origin || allowedOrigins.includes(origin)) {
+      return next();
+    }
+
+    return sendError(
+      res, 403, "bad-origin",
+      "This request must come from the Between Sessions app.",
+    );
   };
 }
