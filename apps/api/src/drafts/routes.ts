@@ -67,15 +67,6 @@ export function createDraftRoutes(
     requireUser(resolveSession),
     requireRole("client"),
     sameOriginWrites(allowedOrigins),
-    (req, res, next) => {
-      if (req.headers.cookie && !req.headers.origin) {
-        return sendError(
-          res, 403, "bad-origin", "Origin is required.",
-        );
-      }
-
-      next();
-    },
     json({ limit: "1mb" }),
     async (req, res) => {
       const activityId = req.params.id;
@@ -126,6 +117,11 @@ export function createDraftRoutes(
               return sendError(
                 res, 409, "stale-draft",
                 "Your draft has changed. Refresh before saving.",
+              );
+            case "TRANSACTION_TIMEOUT":
+              return sendError(
+                res, 503, "transaction-timeout",
+                "Unable to save your draft right now. Please try again.",
               );
           }
         }

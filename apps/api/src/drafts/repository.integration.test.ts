@@ -23,7 +23,7 @@ test(
     const relationshipId = randomUUID();
     const appointmentId = randomUUID();
     const activityId = randomUUID();
-    const [questionId, secondQuestionId] = [
+    const [secondQuestionId, questionId] = [
       randomUUID(),
       randomUUID(),
     ].sort();
@@ -115,11 +115,25 @@ test(
         },
       };
 
-      // Test 1: No saved draft exists.
-      assert.equal(
-        await repository.getDraft(activityId, clientId),
-        null,
-      );
+     // Test 1: First visit returns an empty draft.
+    const emptyDraft = await repository.getDraft(activityId, clientId);
+
+    assert.ok(emptyDraft);
+    assert.equal(emptyDraft.activityId, activityId);
+    assert.equal(emptyDraft.version, 0);
+    assert.deepEqual(emptyDraft.answers, []);
+    assert.equal(emptyDraft.privateWriting, "");
+    assert.deepEqual(emptyDraft.summary, {
+      text: "",
+      origin: "manual",
+    });
+
+    assert.equal(
+      await prisma.reflectionDraft.count({
+        where: { activityId, clientId },
+      }),
+      0,
+    );
 
       // Test 2: Concurrent first-time saves.
       const firstSaves = await Promise.allSettled([

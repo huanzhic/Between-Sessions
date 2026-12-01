@@ -42,14 +42,31 @@ let saveDraftCalls = 0;
 
 const repository: ReturnType<typeof createDraftRepository> = {
   async getDraft(id, clientId) {
-    getDraftCalls++;
+  getDraftCalls++;
 
-    if (id !== activityId || clientId !== "client-1") {
-      return null;
-    }
+  if (
+    (id !== activityId && id !== newActivityId) ||
+    clientId !== "client-1"
+  ) {
+    return null;
+  }
 
-    return draft;
-  },
+  if (id === newActivityId) {
+    return {
+      activityId: id,
+      answers: [],
+      privateWriting: "",
+      summary: {
+        text: "",
+        origin: "manual",
+      },
+      version: 0,
+      updatedAt: draft.updatedAt,
+    };
+  }
+
+  return draft;
+},
 
   async saveDraft(id, clientId, body) {
     saveDraftCalls++;
@@ -63,6 +80,10 @@ const repository: ReturnType<typeof createDraftRepository> = {
     if (body.privateWriting === "simulate-database-error") {
       throw new Error("Internal database failure");
     }
+    if (body.privateWriting === "simulate-transaction-timeout") {
+      throw new DraftRepositoryError("TRANSACTION_TIMEOUT");
+    }
+
     const currentVersion = id === newActivityId ? 0 : 1;
 
     if (body.expectedVersion !== currentVersion) {
@@ -163,6 +184,44 @@ test("client can retrieve their draft", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.deepEqual(await res.json(), draft);
+});
+
+test("first visit returns an empty draft at version 0", async () => {
+  const res = await fetch(
+    baseUrl.replace(activityId, newActivityId),
+    {
+      headers: { Authorization: "client" },
+    },
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+
+  const body = PrivateDraft.parse(await res.json());
+
+  assert.equal(body.activityId, newActivityId);
+  assert.equal(body.version, 0);
+  assert.deepEqual(body.answers, []);
+  assert.equal(body.privateWriting, "");
+  assert.deepEqual(body.summary, {
+    text: "",
+    origin: "manual",
+  });
+});
+
+test("another client cannot retrieve an unsaved draft", async () => {
+  const res = await fetch(
+    baseUrl.replace(activityId, newActivityId),
+    {
+      headers: { Authorization: "other-client" },
+    },
+  );
+
+  assert.equal(res.status, 404);
+
+  const body = ApiError.parse(await res.json());
+
+  assert.equal(body.error.code, "not-found");
 });
 
 test("client can edit their draft", async () => {
@@ -312,6 +371,8 @@ test("cookie writes with trusted Origin are accepted", async () => {
 });
 
 test("missing Origin is rejected before JSON parsing", async () => {
+  const previousCalls = saveDraftCalls;
+
   const res = await fetch(baseUrl, {
     method: "PUT",
     headers: {
@@ -327,6 +388,7 @@ test("missing Origin is rejected before JSON parsing", async () => {
   const body = ApiError.parse(await res.json());
 
   assert.equal(body.error.code, "bad-origin");
+  assert.equal(saveDraftCalls, previousCalls);
 });
 
 test("outdated draft versions return 409", async () => {
@@ -340,6 +402,23 @@ test("outdated draft versions return 409", async () => {
   const body = ApiError.parse(await res.json());
 
   assert.equal(body.error.code, "stale-draft");
+});
+
+test("transaction timeouts return 503", async () => {
+  const res = await save({
+    ...input,
+    privateWriting: "simulate-transaction-timeout",
+  });
+
+  assert.equal(res.status, 503);
+
+  const body = ApiError.parse(await res.json());
+
+  assert.equal(body.error.code, "transaction-timeout");
+  assert.equal(
+    body.error.message,
+    "Unable to save your draft right now. Please try again.",
+  );
 });
 
 test("unknown activity questions return 400", async () => {
@@ -427,7 +506,7 @@ test("malformed JSON returns 400", async () => {
 
   const body = ApiError.parse(await res.json());
 
-  assert.equal(body.error.code, "invalid-json");
+  assert.equal(body.error.code, "bad-request");
 });
 
 test("unexpected repository errors return 500", async () => {
@@ -454,7 +533,7 @@ test("oversized requests return 413", async () => {
 
   const body = ApiError.parse(await res.json());
 
-  assert.equal(body.error.code, "payload-too-large");
+  assert.equal(body.error.code, "too-large");
 });
 
 test("large valid drafts are accepted", async () => {

@@ -60,9 +60,30 @@ test("writes from another origin are rejected", async () => {
   assert.equal(((await res.json()) as ApiError).error.code, "bad-origin");
 });
 
-test("writes from the web app, requests without Origin, and reads pass", async () => {
+test("trusted writes, cookieless requests without Origin, and reads pass", async () => {
   assert.equal((await post({ origin: "http://localhost:5173" })).status, 200);
   assert.equal((await post()).status, 200);
   const read = await get("/therapist-only", { origin: "https://evil.example", "x-test-user": "lee" });
   assert.equal(read.status, 200);
+});
+
+test("cookie writes without Origin are rejected", async () => {
+  const res = await post({
+    cookie: "session=test",
+  });
+
+  assert.equal(res.status, 403);
+  assert.equal(
+    ((await res.json()) as ApiError).error.code,
+    "bad-origin",
+  );
+});
+
+test("cookie writes with trusted Origin are accepted", async () => {
+  const res = await post({
+    cookie: "session=test",
+    origin: "http://localhost:5173",
+  });
+
+  assert.equal(res.status, 200);
 });

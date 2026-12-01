@@ -31,7 +31,20 @@ export function createApiServer(
   });
 
   app.all("/auth/*path", authHandler);
-  app.use(express.json());
+
+  const parseJson = express.json();
+
+  app.use((req, res, next) => {
+    if (
+      draftRepository &&
+      req.method === "PUT" &&
+      /^\/activities\/[^/]+\/reflection\/?$/i.test(req.path)
+    ) {
+      return next();
+    }
+
+    parseJson(req, res, next);
+  });
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
