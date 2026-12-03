@@ -4,4 +4,6 @@ export * from "./activity.js";
 export * from "./draft.js";
 export * from "./availability.js";
 export * from "./letter.js";
+export * from "./client.js";
+export * from "./summary.js";
 export * from "./error.js";

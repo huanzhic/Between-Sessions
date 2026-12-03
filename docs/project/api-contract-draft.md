@@ -1,6 +1,17 @@
 # API contract draft
 
-Proposal, November 1, 2026; no routes below are implemented except `GET /health`. Backend B drafts workflow DTOs, Backend A approves authorization/storage, Huang approves UI consumption. All three review before parallel implementation. See [visibility matrix](mvp-scope-and-architecture.md) and [open decisions](decisions-and-open-questions.md).
+Proposal, November 1, 2026. Backend B drafts workflow DTOs, Backend A approves authorization/storage, Huang approves UI consumption. All three review before parallel implementation. See [visibility matrix](mvp-scope-and-architecture.md) and [open decisions](decisions-and-open-questions.md).
+
+## Implementation status (December 3, 2026)
+
+Every route in the table below is implemented in `apps/api`, using the shared Zod contracts in `packages/contracts`. Choices the proposal left open:
+
+- **Errors** use `ApiError` with these codes: `invalid-id`, `invalid-input`, `invalid-cursor`, `invalid-question` (400); `unauthenticated` (401); `forbidden` for the wrong role and `bad-origin` (403); `not-found` (404) for missing resources and for resources outside the caller's active link, so the two look the same; `stale-appointment`, `stale-draft`, `stale-policy`, `recipient-changed`, `idempotency-conflict` (409); `window-not-open`, `window-closed`, `appointment-canceled`, `already-sent`, `nothing-to-summarize` (422).
+- **Pagination:** `nextCursor` is opaque; pass it back as `?cursor=`. Pages hold up to 50 items. Appointments are sorted soonest first; activities and the inbox newest first. `GET /clients` returns `{items: PersonRef[], nextCursor: null}` as a single page.
+- **Sending:** `Idempotency-Key` is required: 1–255 visible ASCII characters, scoped to the client and activity. A new letter returns 201. A retry with the same key and body returns the same letter with 200. The server checks the recipient, then the appointment version, policy version and draft version (409 on any mismatch), then the send window (422). The send policy is the demo `demo-24h-before-v1` rule from the [send-window proposal](send-window-proposal.md).
+- **Appointment updates** apply any of `startsAt`, `timeZone`, `status` when `expectedVersion` matches. Reschedule and cancel rules are still pending team approval.
+- **Letters:** `GET /letters/:id` and the inbox require the link to still be active.
+- **AI summary** returns `{sourceDraftVersion, sections}` (`SummarySuggestion`). It calls DeepSeek (`deepseek-flash` in JSON mode, thinking off) only when `DEEPSEEK_API_KEY` is set, and otherwise returns 503 `ai-unavailable`. Blank selected answers are dropped before the model call; if nothing is left, the route returns 422 instead of calling the model. Model output that fails validation, or cites a question that was not sent, returns 502 `invalid-output`. Provider failures return 429 `rate-limited`, 503 `ai-unavailable` or 504 `timeout`. DeepSeek offers no BAA, so use fictional data only; real patient data needs a BAA-covered provider (see the [tech stack](../research/baa-tech-stack.md)).
 
 ## Conventions and proposed models
 
