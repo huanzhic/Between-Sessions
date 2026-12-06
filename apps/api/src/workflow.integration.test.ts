@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { after, before, describe, test } from "node:test";
 import { SentLetterView, limits, type SendLetterRequest } from "@between-sessions/contracts";
 import { ActivityRepositoryError, createActivityRepository } from "./activities/repository.js";
@@ -10,7 +11,7 @@ import { createDraftRepository } from "./drafts/repository.js";
 import { LetterRepositoryError, createLetterRepository } from "./letters/repository.js";
 import { demoWindowPolicy } from "./policy/send-policy.js";
 import { SummaryRepositoryError, createSummaryRepository } from "./summaries/repository.js";
-import type { PrismaClient } from "./generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -32,6 +33,48 @@ async function expectCode(promise: Promise<unknown>, code: string, reason?: stri
   );
   assert.equal(error.code, code, String(error));
   if (reason) assert.equal(error.reason, reason);
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+// Run the actual repository transaction, pausing just before its commit so another
+// connection can attempt a conflicting operation while its locks are still held.
+function pauseBeforeCommit(prisma: PrismaClient) {
+  const reached = deferred<number>();
+  const resume = deferred<void>();
+  const client = {
+    $transaction: (
+      work: (tx: Prisma.TransactionClient) => Promise<unknown>,
+      options: { maxWait?: number; timeout?: number },
+    ) => prisma.$transaction(async (tx) => {
+      const result = await work(tx);
+      const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      reached.resolve(backend!.pid);
+      await resume.promise;
+      return result;
+    }, options),
+  } as unknown as PrismaClient;
+  return { client, reached: reached.promise, release: () => resume.resolve() };
+}
+
+async function waitForBlockedTransaction(prisma: PrismaClient, blockerPid: number) {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const [result] = await prisma.$queryRaw<{ blocked: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND ${blockerPid}::int = ANY(pg_blocking_pids(pid))
+      ) AS blocked
+    `;
+    if (result?.blocked) return;
+    await delay(25);
+  }
+  assert.fail("Expected the competing save/send to wait for the first transaction");
 }
 
 describe("workflow repositories against PostgreSQL", { skip: process.env.RUN_DB_TESTS !== "1" }, () => {
@@ -215,6 +258,79 @@ describe("workflow repositories against PostgreSQL", { skip: process.env.RUN_DB_
     );
     await expectCode(repos.summaries.loadSource(sam.id, activity.id, 1, [helped!.id]), "NOT_FOUND");
   });
+
+  for (const initialVersion of [0, 1]) {
+    for (const firstOperation of ["save", "send"] as const) {
+      test(`${firstOperation} serializes with the competing operation at draft version ${initialVersion}`, async () => {
+        const appointment = await schedule(new Date(clock.getTime() + 2 * HOUR));
+        const activity = await assign(appointment.id);
+        const draftInput = {
+          expectedVersion: 0,
+          answers: [],
+          privateWriting: "Private notes.",
+          summary: { text: "Originally reviewed letter.", origin: "manual" as const },
+        };
+        if (initialVersion === 1) {
+          await repos.drafts.saveDraft(activity.id, maya.id, draftInput);
+        }
+        const save = (db: PrismaClient) => createDraftRepository(db).saveDraft(activity.id, maya.id, {
+          ...draftInput,
+          expectedVersion: initialVersion,
+          summary: { text: "Newer letter saved in another tab.", origin: "manual" },
+        });
+        const send = (db: PrismaClient) => createLetterRepository(db, {
+          policy: demoWindowPolicy, now: () => clock,
+        }).send(maya.id, activity.id, randomUUID(), {
+          recipientId: lee.id,
+          approvedBody: draftInput.summary.text,
+          expectedDraftVersion: initialVersion,
+          expectedAppointmentVersion: 1,
+          expectedPolicyVersion: demoWindowPolicy.version,
+          confirmed: true,
+        });
+
+        const paused = pauseBeforeCommit(prisma);
+        const first: Promise<unknown> = firstOperation === "save" ? save(paused.client) : send(paused.client);
+        const firstResult = Promise.allSettled([first]);
+        let secondResult: ReturnType<typeof Promise.allSettled> | undefined;
+        try {
+          const blockerPid = await Promise.race([
+            paused.reached,
+            firstResult.then(() => assert.fail("First operation finished without pausing")),
+          ]);
+          secondResult = Promise.allSettled([firstOperation === "save" ? send(prisma) : save(prisma)]);
+          await waitForBlockedTransaction(prisma, blockerPid);
+          paused.release();
+
+          assert.equal((await firstResult)[0]!.status, "fulfilled");
+          const [second] = await secondResult;
+          assert.ok(second);
+          const current = await repos.drafts.getDraft(activity.id, maya.id);
+          assert.equal(current?.version, initialVersion + 1);
+          assert.equal(current?.summary.text, "Newer letter saved in another tab.");
+          const letters = await prisma.sentLetter.findMany({ where: { activityId: activity.id } });
+          if (firstOperation === "save") {
+            assert.equal(second.status, "rejected");
+            if (second.status === "rejected") {
+              assert.ok(second.reason instanceof LetterRepositoryError);
+              assert.equal(second.reason.code, "STALE_DRAFT");
+            }
+            assert.equal(letters.length, 0);
+            assert.equal(await prisma.sendIdempotency.count({ where: { activityId: activity.id } }), 0);
+          } else {
+            assert.equal(second.status, "fulfilled");
+            assert.equal(letters.length, 1);
+            assert.equal(letters[0]!.sourceVersion, initialVersion);
+            assert.equal(letters[0]!.approvedBody, draftInput.summary.text);
+          }
+        } finally {
+          paused.release();
+          await firstResult;
+          await secondResult;
+        }
+      });
+    }
+  }
 
   describe("sending a letter", () => {
     let activityId: string;

@@ -117,14 +117,24 @@ export function createDraftRepository(prisma: PrismaClient) {
   ): Promise<PrivateDraft> {
     try {
       return await prisma.$transaction(async (tx) => {
-        const activity = await tx.activity.findFirst({
-          where: {
-            id: activityId,
-            therapistClient: {
-              clientId,
-              status: "active",
-            },
-          },
+        // Match the send transaction's activity/link locks before reading the
+        // draft version. Locking the activity also covers a not-yet-created draft.
+        const [lockedActivity] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT a.id
+          FROM activities a
+          JOIN therapist_clients tc ON tc.id = a.therapist_client_id
+          WHERE a.id = ${activityId}::uuid
+            AND tc.client_id = ${clientId}
+            AND tc.status = 'active'
+          FOR UPDATE OF a
+          FOR SHARE OF tc
+        `;
+        if (!lockedActivity) {
+          throw new DraftRepositoryError("ACTIVITY_NOT_FOUND");
+        }
+
+        const activity = await tx.activity.findUniqueOrThrow({
+          where: { id: activityId },
           select: {
             therapistClientId: true,
             questions: {
@@ -132,22 +142,6 @@ export function createDraftRepository(prisma: PrismaClient) {
             },
           },
         });
-
-        if (!activity) {
-          throw new DraftRepositoryError("ACTIVITY_NOT_FOUND");
-        }
-        const activeRelationship = await tx.$queryRaw<{ id: string }[]>`
-              SELECT id
-              FROM therapist_clients
-              WHERE id = ${activity.therapistClientId}::uuid
-              AND client_id = ${clientId}
-              AND status = 'active'
-              FOR SHARE
-          `;
-
-        if (activeRelationship.length === 0) {
-          throw new DraftRepositoryError("ACTIVITY_NOT_FOUND");
-        }
 
         const questionIds = new Set(
           activity.questions.map((q) => q.id),

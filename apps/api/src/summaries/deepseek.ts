@@ -26,7 +26,7 @@ function renderSource(items: SummarySourceItem[]) {
 }
 
 type ChatCompletion = {
-  choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+  choices?: { message?: { content?: unknown }; finish_reason?: unknown }[];
 };
 
 export type DeepSeekSummaryOptions = {
@@ -85,8 +85,8 @@ export function createDeepSeekSummaryProvider({
   return {
     async summarize(items) {
       const res = await request(items);
-      let content: string | null | undefined;
-      let finishReason: string | undefined;
+      let content: unknown;
+      let finishReason: unknown;
       try {
         const body = (await res.json()) as ChatCompletion;
         content = body.choices?.[0]?.message?.content;
@@ -99,7 +99,7 @@ export function createDeepSeekSummaryProvider({
       }
 
       // JSON mode can return blank content even when finish_reason is "stop".
-      if (finishReason !== "stop" || !content?.trim()) {
+      if (finishReason !== "stop" || typeof content !== "string" || !content.trim()) {
         throw new SummaryProviderError("invalid-output");
       }
       try {

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { ApiError } from "@between-sessions/contracts";
+import { useTestServer } from "../test-support/server.js";
 import { createDeepSeekSummaryProvider } from "./deepseek.js";
 import { SummaryProviderError } from "./provider.js";
 
@@ -18,7 +20,7 @@ const output = {
 let replies: ((res: ServerResponse) => void)[] = [];
 let requests: { path?: string; body: Record<string, any>; headers: IncomingMessage["headers"] }[] = [];
 
-function completion(content: string | null, finish_reason = "stop") {
+function completion(content: unknown, finish_reason = "stop") {
   return (res: ServerResponse) => {
     res.setHeader("Content-Type", "application/json");
     res.end(
@@ -52,6 +54,15 @@ const stub = createServer((req, res) => {
 });
 
 let provider: ReturnType<typeof createDeepSeekSummaryProvider>;
+
+const api = useTestServer({
+  summaryRepository: {
+    async loadSource() { return { draftVersion: 1, items }; },
+  },
+  summaryProvider: {
+    summarize(source) { return provider.summarize(source); },
+  },
+});
 
 before(async () => {
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
@@ -115,6 +126,25 @@ test("blank, truncated, filtered or non-JSON replies are invalid output", async 
     reset(reply);
     assert.equal(await failure(provider.summarize(items)), "invalid-output");
   }
+});
+
+test("non-string completion content is invalid output", async () => {
+  for (const content of [{ sections: [] }, [], 42, false, null, undefined]) {
+    reset(completion(content));
+    assert.equal(await failure(provider.summarize(items)), "invalid-output");
+  }
+});
+
+test("non-string provider content returns HTTP 502 without exposing the response", async () => {
+  reset(completion({ text: "Private malformed provider content." }));
+  const response = await api.write(
+    "POST", "/activities/22222222-2222-4222-8222-222222222222/ai-summary",
+    { expectedDraftVersion: 1, selectedQuestionIds: [items[0]!.questionId] }, "client",
+  );
+  assert.equal(response.status, 502);
+  const body = await response.text();
+  assert.equal(ApiError.parse(JSON.parse(body)).error.code, "invalid-output");
+  assert.doesNotMatch(body, /Private malformed provider content/);
 });
 
 test("rate limits and account problems are not retried", async () => {
