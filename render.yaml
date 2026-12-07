@@ -1,0 +1,55 @@
+# Render Blueprint: Postgres + API web service + static web app.
+# Fictional data only: no BAA with Render or DeepSeek.
+# After the first deploy, confirm the actual *.onrender.com hostnames match the
+# URLs below (Render appends a suffix if a name is taken) and update them if not.
+
+databases:
+  - name: between-sessions-db
+    plan: free
+    databaseName: between_sessions
+
+services:
+  - type: web
+    name: between-sessions-api
+    runtime: node
+    plan: free
+    # Repo root is the build context so npm workspaces resolve; the API imports
+    # @between-sessions/contracts from its dist/, so build that first.
+    buildCommand: npm ci && npm run build --workspace packages/contracts && npm run build --workspace apps/api
+    # Pre-deploy commands need a paid instance, so apply db/migrations on start.
+    startCommand: cd apps/api && npx prisma migrate deploy && node dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: between-sessions-db
+          property: connectionString
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL
+        value: https://between-sessions-api.onrender.com
+      - key: WEB_ORIGIN
+        value: https://between-sessions-web.onrender.com
+      # Optional: enables POST /activities/:id/ai-summary. Set in the dashboard.
+      - key: DEEPSEEK_API_KEY
+        sync: false
+
+  - type: web
+    name: between-sessions-web
+    runtime: static
+    buildCommand: npm ci && npm run build --workspace apps/web
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      # Mirrors the Vite dev proxy: the browser calls /api/*, which keeps
+      # Better Auth cookies first-party (onrender.com is a public suffix).
+      - type: rewrite
+        source: /api/*
+        destination: https://between-sessions-api.onrender.com/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
