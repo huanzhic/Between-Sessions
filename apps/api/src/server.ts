@@ -17,9 +17,12 @@ import type { LetterRepository } from "./letters/repository.js";
 import { createSummaryRoutes } from "./summaries/routes.js";
 import type { SummaryRepository } from "./summaries/repository.js";
 import type { SummaryProvider } from "./summaries/provider.js";
+import { createInvitationRoutes } from "./invitations/routes.js";
+import type { InvitationRepository } from "./invitations/repository.js";
+import { createPartnerRoutes, type PartnerWorkflow } from "./partner-workflow/routes.js";
+import { handleDemoSummary, type DemoSummaryGenerator } from "./routes/demo-summary.js";
 
-// Each repository is optional so the database-free server (CI's Playwright run) still starts;
-// its routes are mounted only when it is supplied.
+// Optional repositories let the database-free health server and isolated route tests start.
 export type ApiServerOptions = {
   resolveSession?: SessionResolver;
   draftRepository?: ReturnType<typeof createDraftRepository>;
@@ -30,6 +33,9 @@ export type ApiServerOptions = {
   summaryRepository?: SummaryRepository;
   // Absent when no model provider is configured; the summary route then reports unavailable.
   summaryProvider?: SummaryProvider;
+  invitationRepository?: InvitationRepository;
+  partnerWorkflow?: PartnerWorkflow;
+  demoSummary?: DemoSummaryGenerator;
   allowedOrigins?: string[];
 };
 
@@ -44,6 +50,9 @@ export function createApiServer(
     letterRepository,
     summaryRepository,
     summaryProvider,
+    invitationRepository,
+    partnerWorkflow,
+    demoSummary,
     allowedOrigins = [],
   }: ApiServerOptions = {},
 ) {
@@ -57,6 +66,9 @@ export function createApiServer(
   });
 
   app.all("/auth/*path", authHandler);
+  if (demoSummary) {
+    app.all("/demo/ai-summary", (req, res) => handleDemoSummary(req, res, demoSummary));
+  }
 
   const parseJson = express.json();
 
@@ -76,7 +88,7 @@ export function createApiServer(
     res.json({ status: "ok" });
   });
 
-if (draftRepository) {
+  if (draftRepository) {
     app.use(
       createDraftRoutes(
         draftRepository,
@@ -102,6 +114,12 @@ if (draftRepository) {
     app.use(
       createSummaryRoutes(summaryRepository, summaryProvider, resolveSession, allowedOrigins),
     );
+  }
+  if (invitationRepository) {
+    app.use(createInvitationRoutes(invitationRepository, resolveSession, allowedOrigins));
+  }
+  if (partnerWorkflow) {
+    app.use("/workflow", createPartnerRoutes(partnerWorkflow, resolveSession, allowedOrigins));
   }
 
   app.use((_req, res) => {

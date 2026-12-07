@@ -5,7 +5,7 @@ import { prisma } from "./prisma.js";
 export const auth = betterAuth({
   basePath: "/auth",
   baseURL: process.env.BETTER_AUTH_URL,
-  trustedOrigins: process.env.WEB_ORIGIN ? [process.env.WEB_ORIGIN] : [],
+  trustedOrigins: (process.env.WEB_ORIGINS ?? process.env.WEB_ORIGIN ?? "").split(",").filter(Boolean),
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),

@@ -94,3 +94,26 @@ Proposed demo window only: `[nextAppointment - 24h, nextAppointment)`, UTC compa
 ## Contract acceptance cases
 
 Test fictional client A vs client B and therapist A vs therapist B on every resource path. Verify therapist reflection/AI requests fail, inbox/detail never leak private fields, and log/error payloads omit content. Test skipping, optimistic save conflict, boundary instants, DST display, appointment version races, concurrent/retried sends, immutable snapshots after edits, invalid/timeout AI, session expiry and manual completion with provider disabled. Huang validates UI mocks against these DTOs before implementation.
+
+
+## Local client connection integration · December 6, 2026
+
+Implemented locally in `apps/api/src/invitations` and shared `packages/contracts/src/invitation.ts`; this is not a claim of upstream merge. The retained frontend now calls these routes through Vite's `/api` proxy. Paths below are API paths after proxy rewriting.
+
+| Request | Result / authorization |
+| --- | --- |
+| `GET /auth/session` | Minimal SessionView or 401; no-store |
+| `POST /auth/sign-in/email`, `POST /auth/sign-out` | Better Auth cookie-session login/logout |
+| `GET /workspace` | Local connection capability `{ connections: true }` |
+| `GET /invitations` | Therapist-owned roster including drafts, pending/revoked/expired invitations and active connected clients |
+| `POST /invitations/drafts` | Therapist creates unissued `{ label }` roster record |
+| `POST /invitations` | Therapist creates and issues an invitation |
+| `POST /invitations/:id/rotate` | Owner issues/replaces an available unredeemed invitation; old hash no longer matches |
+| `DELETE /invitations/:id` | Owner revokes an unredeemed invitation |
+| `POST /invitations/preview` | Signed-in client supplies `{ code }`; returns only therapist identity |
+| `POST /invitations/redeem` | Signed-in client confirms `{ code }`; transactionally creates/returns active relationship |
+| `GET /client/connections` | Signed-in client's active therapist PersonRefs |
+
+Random codes are sixteen characters, normalized for spaces/hyphens and case, and persisted as SHA-256 hashes. Local expiry is seven days. Redemption serializes with rotation using a row lock. Another client cannot redeem an already consumed code; repeating the operation for its original client is idempotent while the relationship remains active. Invitation expiry is not a relationship expiry. No invitation email is sent and no designated email is bound yet.
+
+Identity and role come from the cookie session. Writes with cookies require a trusted Origin; cross-role access is 403 and foreign-owned resources are unavailable without disclosing ownership. No browser storage is used for real invitation or relationship state. Rename/archive and task template persistence have no local connected route and are not simulated as server success.
