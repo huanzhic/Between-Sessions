@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ActivityView,
+  ClientPage,
   CreateActivityRequest,
   CreateAppointmentRequest,
   InboxPage,
@@ -9,6 +10,7 @@ import {
   SaveReflectionRequest,
   SendLetterRequest,
   SentLetterView,
+  SummarySuggestion,
 } from "./index.js";
 
 // Fictional Dr. Lee / Maya scenario, matching the planned seed.
@@ -123,4 +125,30 @@ test("activity questions need unique positions", () => {
     ],
   };
   assert.equal(CreateActivityRequest.safeParse(body).success, false);
+});
+
+test("client list carries only IDs and display names", () => {
+  const maya = { id: "client-maya", displayName: "Maya Chen" };
+  ClientPage.parse({ items: [maya], nextCursor: null });
+  assert.equal(
+    ClientPage.safeParse({ items: [{ ...maya, email: "maya@example.test" }], nextCursor: null })
+      .success,
+    false,
+  );
+});
+
+test("AI suggestions cite sources and use only the agreed section kinds", () => {
+  const item = { text: "The meeting was stressful.", sourceQuestionIds: ["happened"] };
+  const suggestion = { sourceDraftVersion: 3, sections: [{ kind: "what_happened", items: [item] }] };
+  SummarySuggestion.parse(suggestion);
+  for (const sections of [
+    [{ kind: "diagnosis", items: [item] }],
+    [{ kind: "what_happened", items: [{ ...item, sourceQuestionIds: [] }] }],
+    [{ kind: "what_happened", items: [{ ...item, risk: "high" }] }],
+  ])
+    assert.equal(
+      SummarySuggestion.safeParse({ ...suggestion, sections }).success,
+      false,
+      JSON.stringify(sections),
+    );
 });

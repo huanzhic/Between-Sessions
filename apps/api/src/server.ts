@@ -6,10 +6,30 @@ import { noSession, type SessionResolver } from "./auth/session.js";
 import { sendError } from "./http/errors.js";
 import { createDraftRoutes } from "./drafts/routes.js";
 import type { createDraftRepository } from "./drafts/repository.js";
+import { createAppointmentRoutes } from "./appointments/routes.js";
+import type { AppointmentRepository } from "./appointments/repository.js";
+import { createActivityRoutes } from "./activities/routes.js";
+import type { ActivityRepository } from "./activities/repository.js";
+import { createClientRoutes } from "./clients/routes.js";
+import type { ClientRepository } from "./clients/repository.js";
+import { createLetterRoutes } from "./letters/routes.js";
+import type { LetterRepository } from "./letters/repository.js";
+import { createSummaryRoutes } from "./summaries/routes.js";
+import type { SummaryRepository } from "./summaries/repository.js";
+import type { SummaryProvider } from "./summaries/provider.js";
 
+// Each repository is optional so the database-free server (CI's Playwright run) still starts;
+// its routes are mounted only when it is supplied.
 export type ApiServerOptions = {
   resolveSession?: SessionResolver;
   draftRepository?: ReturnType<typeof createDraftRepository>;
+  appointmentRepository?: AppointmentRepository;
+  activityRepository?: ActivityRepository;
+  clientRepository?: ClientRepository;
+  letterRepository?: LetterRepository;
+  summaryRepository?: SummaryRepository;
+  // Absent when no model provider is configured; the summary route then reports unavailable.
+  summaryProvider?: SummaryProvider;
   allowedOrigins?: string[];
 };
 
@@ -18,6 +38,12 @@ export function createApiServer(
   {
     resolveSession = noSession,
     draftRepository,
+    appointmentRepository,
+    activityRepository,
+    clientRepository,
+    letterRepository,
+    summaryRepository,
+    summaryProvider,
     allowedOrigins = [],
   }: ApiServerOptions = {},
 ) {
@@ -57,6 +83,24 @@ if (draftRepository) {
         resolveSession,
         allowedOrigins,
       ),
+    );
+  }
+
+  if (appointmentRepository) {
+    app.use(createAppointmentRoutes(appointmentRepository, resolveSession, allowedOrigins));
+  }
+  if (activityRepository) {
+    app.use(createActivityRoutes(activityRepository, resolveSession, allowedOrigins));
+  }
+  if (clientRepository) {
+    app.use(createClientRoutes(clientRepository, resolveSession));
+  }
+  if (letterRepository) {
+    app.use(createLetterRoutes(letterRepository, resolveSession, allowedOrigins));
+  }
+  if (summaryRepository) {
+    app.use(
+      createSummaryRoutes(summaryRepository, summaryProvider, resolveSession, allowedOrigins),
     );
   }
 

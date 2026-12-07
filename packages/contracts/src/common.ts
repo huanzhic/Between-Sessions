@@ -8,6 +8,7 @@ export const limits = {
   answer: 10_000,
   privateWriting: 20_000,
   letter: 5_000,
+  summaryItemsPerSection: 10,
   pageSize: 50,
 } as const;
 
