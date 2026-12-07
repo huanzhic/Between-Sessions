@@ -52,7 +52,11 @@ if (!existsSync(path.join(databaseDir, "PG_VERSION"))) {
   writeFileSync(passwordFile, config.databasePassword, { mode: 0o600 });
   run(pgExe("initdb"), ["-D", databaseDir, "-U", "between_sessions", "-A", "scram-sha-256", "--pwfile", passwordFile, "--encoding", "UTF8", "--locale", "C"], root, true);
 }
-if (!pgRunning()) run(pgExe("pg_ctl"), ["start", "-D", databaseDir, "-l", path.join(local, "postgres.log"), "-o", `-h 127.0.0.1 -p ${config.databasePort}`, "-w"], root, true);
+if (!pgRunning()) {
+  // The launcher and its clients use TCP. Avoid the system Unix socket directory on Linux runners.
+  const serverOptions = `-h 127.0.0.1 -p ${config.databasePort}${process.platform === "win32" ? "" : " -c unix_socket_directories="}`;
+  run(pgExe("pg_ctl"), ["start", "-D", databaseDir, "-l", path.join(local, "postgres.log"), "-o", serverOptions, "-w"], root, true);
+}
 const dbArgs = ["-h", "127.0.0.1", "-p", String(config.databasePort), "-U", "between_sessions"];
 const exists = run(pgExe("psql"), [...dbArgs, "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='between_sessions_connections'"], root, true);
 if (exists !== "1") run(pgExe("createdb"), [...dbArgs, "between_sessions_connections"], root, true);
