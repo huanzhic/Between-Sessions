@@ -24,5 +24,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Set up PostgreSQL for connected workflow tests
+        run: |
+          if ! command -v pg_config >/dev/null || [ ! -x "$(pg_config --bindir)/pg_ctl" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+          fi
+          export POSTGRES_BIN="$(pg_config --bindir)"
+          echo "POSTGRES_BIN=$POSTGRES_BIN" >> "$GITHUB_ENV"
+          if ! npm run dev:local:setup; then
+            if [ -f .local/connections/postgres.log ]; then
+              tail -40 .local/connections/postgres.log
+            fi
+            exit 1
+          fi
+          npm run test:connections
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config apps/web/playwright.config.ts

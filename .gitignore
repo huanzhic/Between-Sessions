@@ -12,3 +12,13 @@ dist/
 artifacts/
 test-results/
 playwright-report/
+
+# Local visual checks and isolated browser profiles
+.taste-skill/
+
+# Local verified source-backup location
+.rebuild-backup-location
+
+# Persistent local-only PostgreSQL and fictional login configuration
+.local/
+apps/api/src/generated/

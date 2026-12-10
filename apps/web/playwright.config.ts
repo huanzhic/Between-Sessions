@@ -1,12 +1,12 @@
 import { defineConfig } from "@playwright/test";
+const preview = process.env.PLAYWRIGHT_BASE_URL;
 export default defineConfig({
   testDir: "./e2e",
-  use: { baseURL: "http://127.0.0.1:5173", browserName: "chromium" },
-  webServer: [
-    {
-      command: "node ../../node_modules/vite/bin/vite.js --host 127.0.0.1",
-      port: 5173,
-    },
-    { command: "node --import tsx ../api/src/health-server.ts", port: 3000 },
-  ],
+  use: { baseURL: preview ?? "http://127.0.0.1:55174", browserName: "chromium" },
+  webServer: preview ? undefined : {
+    command: "node ../../scripts/dev-connections.mjs",
+    url: "http://127.0.0.1:55174/api/health",
+    timeout: 120_000,
+    reuseExistingServer: !process.env.CI,
+  },
 });

@@ -1,5 +1,11 @@
 # Risk register
 
+## Local connected rebuild · December 6, 2026
+
+The current local launcher uses a dedicated persistent PostgreSQL directory under Git-ignored `.local/connections`, loopback-only database/API listeners, and separate therapist/client loopback origins. It does not reset shared databases. Existing accounts and relationships survive setup. Changing the generated local auth secret invalidates sessions; losing `.local` loses unexported local test data. Keep the original source backup separate. Both hostname tabs share cookies with other tabs on the same hostname. Real client data is still prohibited. Production setup, real email and wider device/network access have not been approved or implemented. Migration rollback for this isolated test environment is to stop services and restore an explicit local backup, not to reverse migrations against a shared database.
+
+The connected report draft can send task names, completion states, check-in answers, and optional notes to DeepSeek. Configure the provider for fictional walkthrough data. Voice transcription runs in a locally configured Whisper process. Audio is streamed in memory and temporary text is removed when the request ends. Browser use requires HTTPS or localhost and microphone permission.
+
 The project's only risk register, as of November 1, 2026. Ranked by likelihood and impact (High, Medium, Low), highest first. Reviewed at each sprint planning; a risk whose trigger fires becomes an issue on the board. Owners and dates marked "proposed" await team confirmation.
 
 ## Ranked risks
@@ -17,6 +23,8 @@ The project's only risk register, as of November 1, 2026. Ranked by likelihood a
 | 9 | Vendor prices and BAA terms in the stack research may be stale or unverified, so the selected stack could cost more or cover less. | Technical | Medium: some sources are marked unverified | Low now; rises before a pilot | Team: Zhicheng Huang, Jack Almutairi, Stanley Eng | Verification before the pilot finds a difference | Accept for now: verify before signing anything. |
 
 ## External prerequisites
+
+Local AI prototype update, November 16, 2026. The user selected DeepSeek for fictional local development. Each developer supplies a local API key in Git-ignored `.env.local`. The opt-in HTTP demo binds to loopback and is disabled in production mode. Real authentication, server-loaded owned sources, authoritative treatment-interval task association and session dates remain integration prerequisites. Local synthetic-data testing does not establish readiness for real-client use.
 
 Frontend foundation integration note (November 4): role selection is a demo control, not authentication. Drafts exist only in React memory; refresh and role changes discard them. `/health` is the only real API connection. All business persistence, ownership, conflicts, sending policy and delivery remain unverified until Backend A/B implement their Milestone 1/2 work. Static production hosting must configure the `/api` proxy separately. Do not interpret passing UI tests as server privacy tests.
 

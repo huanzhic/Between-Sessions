@@ -1,5 +1,17 @@
 # Requirements
 
+## Local connection integration · December 6, 2026
+
+The partner walkthrough uses Better Auth and PostgreSQL for invitations, relationships, therapist templates, task assignments, client completion and check-ins, and explicitly shared reports. Clients write or dictate optional notes and review the fixed report before sending. Therapists receive the approved snapshot in Inbox and Profile. Fictional test accounts use separate loopback hostnames. See [current progress](design/PROGRESS.md).
+
+## Current frontend scope · December 6, 2026
+
+The rebuild retained the approved therapist Clients and Task management layouts and mobile Client connection page. The new frontend adds connected Client Home, Tasks, Reports, and Account screens, plus therapist Inbox and client Profile. The following historical product requirements describe earlier prototypes and broader acceptance goals. See [the rebuild baseline](design/REBUILD_BASELINE.md).
+
+## Historical product requirements
+
+December 6, 2026 UI decision: retain existing functional demonstrations while using the approved mobile Client home and therapist Clients / Tasks layouts as the sole page baseline. The React preview now separates task templates from assignments to individual fictional clients and retains private checkmarks, reflections, optional AI summary and exact review. Roster/template browser persistence is for fictional previews only; private data remains in memory. This does not satisfy backend appointment, authorization, recurring-task or sending acceptance criteria. The separately verified invitation worktree is preserved for later integration. See [UI progress](design/PROGRESS.md).
+
 Between Sessions, updated November 4, 2026. FR-1 and FR-2 are implemented. The Milestone 1 frontend additionally demonstrates role shells, reflection editing, simulated save/error/retry, letter preview and independent SOS placeholder with fictional data. These UI demonstrations do not satisfy the backend, persistence, authorization or actual-send acceptance criteria below. The detailed acceptance checklist and data-visibility matrix are in [MVP scope and architecture](project/mvp-scope-and-architecture.md).
 
 **Status labels.** *Implemented*: runs at this commit, with a CI test. *Partner-stated*: raised by Justin in a recorded meeting. *Assumption*: proposed by the team and not yet confirmed by the partner.
@@ -22,7 +34,13 @@ Clients in therapy have thoughts and unfinished topics between appointments, whe
 | FR-8 | A client may request an AI-organized draft of their summary. | Could: useful, but the manual path must work first | Assumption | The draft is editable. AI never sends. A timeout or invalid output keeps edits and leaves the manual path usable. |
 | FR-9 | A clearly labeled SOS resource placeholder stays available regardless of writing, AI, appointment, or sending state. | Must: crisis needs may arise at any point | Assumption | Reachable with no appointment, a closed window, or an AI failure. The copy states it contacts nobody and that nobody monitors it. |
 
+The user confirmed on November 16 that FR-8 covers the previous-to-next therapy-session interval, including all assigned tasks and their saved completion, reflection content and a separate personal message. The demo supports explicit interval dates and task confirmation, preview, generation, adoption and editing. Task completion is copied from submitted records. A written reflection never implies task completion. Authoritative task/session association remains pending.
+
+November 19 prompt v0.1 refinement. FR-8 now organizes six sections around patient-reported concerns, activity completion, emotions, barriers/coping, willingness/behavior changes and explicit next-week goals. Partial and uncompleted activity records remain distinct. The prompt prohibits invented facts, diagnoses, inferred readiness and Stage of Change assignments. A local sample and mocked regression tests cover partial completion and sparse/adversarial reports. Actual therapist delivery and clinical validation remain outside this demo's completed functionality.
+
 ## Non-functional requirements
+
+November 16, 2026 local development progress for FR-8. A DeepSeek summary module, shared output schemas, mocked failure tests, a fixed fictional CLI demo and an opt-in loopback HTTP demo are implemented. The fictional browser flow now supports selection, preview, generation, adoption/editing and discard, with browser tests for failures, stale requests and invalid citations. Authentication, persistence and server-side source/version checks remain pending.
 
 | ID | Requirement | Priority and reason | Status | Acceptance criterion or test |
 | --- | --- | --- | --- | --- |
